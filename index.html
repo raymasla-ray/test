@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>心戰黃影 Hearts in the Yellow Shadow</title>
+    <style>
+        /* --- 全局深色主題 (與 Liar/UNO 風格相同) --- */
+        :root {
+            --bg-color: #0f172a;
+            --container-bg: rgba(30, 41, 59, 0.85);
+            --text-main: #e2e8f0;
+            --primary-grad: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+            --glass-border: 1px solid rgba(255, 255, 255, 0.1);
+            
+            --suit-red: #ef4444;
+            --suit-blue: #3b82f6;
+            --suit-green: #10b981;
+            --suit-yellow: #f59e0b;
+        }
+
+        body {
+            font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            background: radial-gradient(circle, #0f172a 0%, #020617 100%);
+            color: var(--text-main);
+            display: flex; flex-direction: column; align-items: center;
+            padding: 20px; margin: 0; min-height: 100vh;
+            overflow-x: hidden; touch-action: manipulation;
+        }
+
+        .container {
+            background: var(--container-bg); padding: 25px; border-radius: 16px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(12px); border: var(--glass-border);
+            width: 100%; max-width: 600px; text-align: center;
+            margin-bottom: 20px; position: relative;
+        }
+
+        .hidden { display: none !important; }
+
+        button { font-family: inherit; }
+        .menu-btn {
+            width: 100%; padding: 16px; margin: 12px 0; font-size: 18px; cursor: pointer;
+            border: none; border-radius: 12px; background: var(--primary-grad);
+            color: white; font-weight: bold; box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            transition: 0.3s;
+        }
+        .menu-btn:hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 8px 25px rgba(99, 102, 241, 0.5); }
+        .btn-green { background: var(--suit-green); }
+        .btn-red { background: var(--suit-red); }
+
+        /* --- 遊戲桌區域 (Liar's Deck 風格) --- */
+        #game-wrapper {
+            background: radial-gradient(circle, #064e3b 0%, #022c22 100%);
+            border: 10px solid #3f2e26; border-radius: 20px;
+            box-shadow: inset 0 0 100px rgba(0,0,0,0.8), 0 15px 40px rgba(0,0,0,0.6);
+            padding: 15px; color: #ecf0f1; position: relative;
+            min-height: 600px; display: flex; flex-direction: column; justify-content: space-between;
+        }
+
+        .header-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            background: rgba(0,0,0,0.6); padding: 8px 15px; border-radius: 30px;
+            border: 1px solid rgba(255,255,255,0.1); font-size: 0.9em;
+        }
+
+        /* 對手列表 */
+        .opponents-row { display: flex; justify-content: space-around; width: 100%; margin-top: 10px; }
+        .opponent {
+            background: rgba(0,0,0,0.7); padding: 10px; border-radius: 12px;
+            text-align: center; width: 80px; transition: 0.3s;
+            border: 2px solid transparent; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .opponent.active { 
+            border-color: #facc15; background: rgba(250, 204, 21, 0.2); 
+            transform: scale(1.1); box-shadow: 0 0 15px rgba(250, 204, 21, 0.5);
+        }
+        .opp-icon { font-size: 2em; margin-bottom: 5px; }
+
+        /* 牌桌中央 (打出的牌) */
+        .table-center {
+            flex: 1; display: flex; justify-content: center; align-items: center; gap: 10px;
+            position: relative; perspective: 800px; min-height: 150px;
+        }
+
+        /* 卡牌設計 */
+        .card {
+            width: 55px; height: 85px; border-radius: 8px;
+            box-shadow: 2px 4px 10px rgba(0,0,0,0.6);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            font-weight: 900; font-size: 1.6em; position: relative; cursor: pointer;
+            user-select: none; transition: transform 0.2s; border: 2px solid white;
+        }
+        .card:hover { transform: translateY(-15px); }
+        .card.selected { transform: translateY(-25px); border-color: #facc15; box-shadow: 0 0 20px #facc15; }
+        .card.disabled { filter: grayscale(1); cursor: not-allowed; pointer-events: none; }
+        
+        .c-red { background: #fee2e2; color: var(--suit-red); border-color: var(--suit-red); }
+        .c-blue { background: #e0f2fe; color: var(--suit-blue); border-color: var(--suit-blue); }
+        .c-green { background: #d1fae5; color: var(--suit-green); border-color: var(--suit-green); }
+        .c-yellow { background: #fef3c7; color: var(--suit-yellow); border-color: var(--suit-yellow); }
+        .c-back { background: repeating-linear-gradient(45deg, #334155, #334155 10px, #1e293b 10px, #1e293b 20px); border-color: #94a3b8; }
+        
+        .card-corner { position: absolute; font-size: 0.4em; }
+        .card-corner.tl { top: 4px; left: 4px; }
+        .card-corner.br { bottom: 4px; right: 4px; transform: rotate(180deg); }
+
+        /* 我的手牌區 */
+        .my-hand-area {
+            height: 120px; display: flex; justify-content: center; align-items: center; 
+            padding-bottom: 10px; z-index: 20; gap: -15px; margin-top: 20px;
+        }
+        .my-hand-area .card { margin: 0 -10px; }
+        .my-hand-area .card:hover { z-index: 50; }
+        
+        /* 控制區 */
+        .controls { display: flex; gap: 15px; justify-content: center; margin-bottom: 10px; height: 50px; }
+        .btn-game { 
+            padding: 0 30px; border-radius: 30px; border: none; font-weight: 800; cursor: pointer; 
+            font-size: 1.1em; color: white; box-shadow: 0 6px 0 rgba(0,0,0,0.4); 
+            transition: 0.1s; letter-spacing: 2px;
+        }
+        .btn-game:active { transform: translateY(4px); box-shadow: none; }
+        
+        #game-msg {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 1.5em; font-weight: bold; color: #facc15; text-shadow: 0 2px 10px black;
+            background: rgba(0,0,0,0.7); padding: 10px 20px; border-radius: 12px; pointer-events: none;
+            transition: opacity 0.3s; opacity: 0;
+        }
+
+        .input-group { margin: 15px 0; display: flex; justify-content: space-between; align-items: center; }
+        .input-group input { padding: 10px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: white; }
+    </style>
+</head>
+<body>
+
+<div id="lobby" class="container">
+    <h1 style="color: #facc15;">🃏 心戰黃影大廳</h1>
+    <p>避免吃到分數牌（綠色7與黃色），最低分獲勝！<br>若收齊所有分數將觸發「射月」🌙</p>
+    
+    <div class="input-group">
+        <label>你的暱稱：</label>
+        <input type="text" id="playerName" placeholder="匿名玩家">
+    </div>
+    <div class="input-group">
+        <label>建立房間：</label>
+        <button class="menu-btn" style="width: auto; padding: 10px 20px;" onclick="createRoom()">建立新局</button>
+    </div>
+    
+    <hr style="border-color: rgba(255,255,255,0.1); margin: 20px 0;">
+    <h3>當前房間列表</h3>
+    <div id="roomList"></div>
+</div>
+
+<div id="gameUI" class="container hidden" style="max-width: 800px; padding: 10px; background: transparent; box-shadow: none; border: none;">
+    <div id="game-wrapper">
+        <div class="header-bar">
+            <span id="roomNameDisplay">房間：等待中</span>
+            <span id="turnStatus" style="color: #facc15; font-weight: bold;">準備中...</span>
+            <button class="btn-red" style="padding: 5px 10px; border-radius: 8px; border: none; color: white; cursor: pointer;" onclick="leaveRoom()">退出</button>
+        </div>
+        
+        <div class="opponents-row" id="opponentsArea">
+            </div>
+
+        <div class="table-center" id="tableCenter">
+            </div>
+        <div id="game-msg"></div>
+
+        <div class="my-hand-area" id="myHandArea">
+            </div>
+        
+        <div class="controls" id="controlsArea">
+            <button id="btn-start" class="btn-game btn-green hidden" onclick="startGame()">開始遊戲</button>
+            <button id="btn-pass" class="btn-game" style="background: #8b5cf6;" onclick="submitPassCards()">傳遞所選 3 張</button>
+            <button id="btn-play" class="btn-game btn-green hidden" onclick="playSelectedCard()">出牌</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, set, onValue, push, update, onDisconnect, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCoiGdzVj444DrYQibsnPZ9aApkQ7abmbA",
+      authDomain: "datab-811c1.firebaseapp.com",
+      databaseURL: "https://datab-811c1-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "datab-811c1",
+      storageBucket: "datab-811c1.firebasestorage.app",
+      messagingSenderId: "181479643722",
+      appId: "1:181479643722:web:da549d48bc15bc26aee4b3"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // --- 全局變數 ---
+    let myName = "玩家_" + Math.floor(Math.random() * 1000);
+    document.getElementById('playerName').value = myName;
+    let roomId = null;
+    let myUid = null;
+    let roomData = null;
+    let selectedCards = [];
+
+    const colors = ['red', 'blue', 'green', 'yellow'];
+    const emojis = { red: '🔴', blue: '🔵', green: '🟢', yellow: '🟡' };
+    
+    function generateDeck() {
+        let deck = [];
+        colors.forEach(c => {
+            for (let i = 0; i <= 9; i++) { deck.push({ color: c, value: i, id: `${c}-${i}` }); }
+        });
+        return deck.sort(() => Math.random() - 0.5); 
+    }
+
+    function getCardHtml(card, isHidden = false) {
+        if (isHidden) return `<div class="card c-back"><span style="font-size: 2em;">🃏</span></div>`;
+        return `
+            <div class="card-corner tl">${card.value}</div>
+            <div style="text-align:center;">${emojis[card.color]}<br>${card.value}</div>
+            <div class="card-corner br">${card.value}</div>
+        `;
+    }
+
+    // --- 網路連線與房間管理 ---
+    onValue(ref(db, 'hys_rooms'), (snapshot) => {
+        const rooms = snapshot.val() || {};
+        const list = document.getElementById('roomList');
+        
+        if (!roomId) { 
+            list.innerHTML = "";
+            Object.entries(rooms).forEach(([id, r]) => {
+                const pCount = r.users ? Object.keys(r.users).length : 0;
+                if (r.status === 'waiting' && pCount < 5) {
+                    list.innerHTML += `<div style="background: rgba(255,255,255,0.1); padding: 10px; border-radius: 8px; margin-bottom: 10px; display: flex; justify-content: space-between;">
+                        <span>房號: ${id.slice(-4)} (${pCount}/5人)</span>
+                        <button class="btn-green" style="border:none; padding:5px 15px; border-radius:5px; color:white; cursor:pointer;" onclick="joinRoom('${id}')">加入</button>
+                    </div>`;
+                }
+            });
+        } else {
+            roomData = rooms[roomId];
+            if (!roomData) { alert("房間已關閉"); location.reload(); return; }
+            renderGame();
+
+            // 監聽傳牌狀態，一旦全員傳完，由房主統一觸發結算 (避免死鎖)
+            if (roomData.status === 'passing' && roomData.passedCards && roomData.host === myUid) {
+                const pCount = roomData.playerOrder ? roomData.playerOrder.length : 0;
+                if (Object.keys(roomData.passedCards).length === pCount) {
+                    resolvePassing(roomData.passedCards);
+                }
+            }
+        }
+    });
+
+    window.createRoom = async () => {
+        myName = document.getElementById('playerName').value || myName;
+        const newRoomRef = push(ref(db, 'hys_rooms'));
+        roomId = newRoomRef.key;
+        myUid = push(ref(db, `hys_rooms/${roomId}/users`)).key;
+        
+        await set(newRoomRef, {
+            status: 'waiting', turnIndex: 0, roundNum: 1, yellowUnlocked: false, trickCount: 0,
+            users: { [myUid]: { name: myName, score: 0 } },
+            host: myUid
+        });
+        onDisconnect(ref(db, `hys_rooms/${roomId}/users/${myUid}`)).remove();
+        showGameUI();
+    };
+
+    window.joinRoom = async (id) => {
+        myName = document.getElementById('playerName').value || myName;
+        roomId = id;
+        myUid = push(ref(db, `hys_rooms/${roomId}/users`)).key;
+        await update(ref(db, `hys_rooms/${roomId}/users/${myUid}`), { name: myName, score: 0 });
+        onDisconnect(ref(db, `hys_rooms/${roomId}/users/${myUid}`)).remove();
+        showGameUI();
+    };
+
+    window.leaveRoom = () => { location.reload(); };
+
+    function showGameUI() {
+        document.getElementById('lobby').classList.add('hidden');
+        document.getElementById('gameUI').classList.remove('hidden');
+    }
+
+    window.startGame = async () => {
+        const userKeys = Object.keys(roomData.users);
+        if (userKeys.length < 4 || userKeys.length > 5) return alert("需要 4 或 5 名玩家");
+        
+        const deck = generateDeck();
+        const hands = {};
+        const dealCount = userKeys.length === 4 ? 10 : 8;
+        userKeys.forEach(uid => { hands[uid] = deck.splice(0, dealCount); });
+        
+        const roundNum = roomData.roundNum || 1;
+        const shift = roundNum % userKeys.length;
+
+        // 【修復 6】：不需傳牌的局數 (shift === 0) 直接進入出牌環節
+        if (shift === 0) {
+            let startIdx = 0;
+            userKeys.forEach((uid, idx) => { if (hands[uid].some(c => c.id === 'red-0')) startIdx = idx; });
+            await update(ref(db, `hys_rooms/${roomId}`), {
+                status: 'playing', playerOrder: userKeys, hands: hands, trickCards: [], leadColor: null, turnIndex: startIdx, yellowUnlocked: false, trickCount: 0, captured: null
+            });
+        } else {
+            await update(ref(db, `hys_rooms/${roomId}`), {
+                status: 'passing', playerOrder: userKeys, hands: hands, passedCards: {}, trickCards: [], leadColor: null, yellowUnlocked: false, trickCount: 0, captured: null
+            });
+        }
+    };
+
+    // 【修復 1 & 10】：依據精確的 trickCount 檢查是否為首輪，並針對首輪打點完善防呆
+    function getValidCards(myCards, isFirstTrick) {
+        let valid = [...myCards];
+        const hasRed0 = myCards.some(c => c.id === 'red-0');
+
+        // 首局且有紅 0 時，強制只能出紅 0
+        if (isFirstTrick && !roomData.leadColor && hasRed0) {
+            return valid.filter(c => c.id === 'red-0');
+        }
+
+        if (roomData.leadColor) {
+            // 必須跟色
+            const hasLeadSuit = myCards.some(c => c.color === roomData.leadColor);
+            if (hasLeadSuit) {
+                valid = valid.filter(c => c.color === roomData.leadColor);
+            }
+            // 第一圈盡量不能出分數牌 (綠7, 黃牌)
+            if (isFirstTrick) {
+                const nonPointCards = valid.filter(c => c.color !== 'yellow' && c.id !== 'green-7');
+                // 除非只剩下分數牌，否則限制他出非分數牌
+                if (nonPointCards.length > 0) valid = nonPointCards;
+            }
+        } else {
+            if (isFirstTrick) {
+                 // 自己首引第一圈不能出分數牌
+                 const nonPointCards = valid.filter(c => c.color !== 'yellow' && c.id !== 'green-7');
+                 if (nonPointCards.length > 0) valid = nonPointCards;
+            } else if (!roomData.yellowUnlocked) {
+                 // 非第一圈，但黃色未解禁前不能首引黃色
+                 const nonYellows = valid.filter(c => c.color !== 'yellow');
+                 if (nonYellows.length > 0) valid = nonYellows;
+            }
+        }
+        return valid;
+    }
+
+    function renderGame() {
+        if (!roomData) return;
+        const uKeys = roomData.playerOrder || Object.keys(roomData.users);
+        document.getElementById('roomNameDisplay').innerText = `第 ${roomData.roundNum || 1} 局`;
+        
+        const oppArea = document.getElementById('opponentsArea');
+        oppArea.innerHTML = "";
+        uKeys.forEach(uid => {
+            if (uid === myUid) return;
+            const u = roomData.users[uid];
+            const handCount = roomData.hands && roomData.hands[uid] ? roomData.hands[uid].length : 0;
+            const isActive = roomData.status === 'playing' && uKeys[roomData.turnIndex] === uid;
+            oppArea.innerHTML += `
+                <div class="opponent ${isActive ? 'active' : ''}">
+                    <div class="opp-icon">👤</div>
+                    <div style="font-size: 0.8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${u.name}</div>
+                    <div style="font-size: 1.2em; color: #facc15; font-weight: bold;">${u.score} 分</div>
+                    <div style="font-size: 0.8em; color: #94a3b8;">🃏 ${handCount} 張</div>
+                </div>
+            `;
+        });
+
+        const statusEl = document.getElementById('turnStatus');
+        const btnStart = document.getElementById('btn-start');
+        const btnPass = document.getElementById('btn-pass');
+        const btnPlay = document.getElementById('btn-play');
+        btnStart.classList.add('hidden'); btnPass.classList.add('hidden'); btnPlay.classList.add('hidden');
+
+        if (roomData.status === 'waiting') {
+            statusEl.innerText = `等待玩家 (${uKeys.length}/5)...`;
+            if (roomData.host === myUid && (uKeys.length === 4 || uKeys.length === 5)) btnStart.classList.remove('hidden');
+        } 
+        else if (roomData.status === 'passing') {
+            const hasPassed = roomData.passedCards && roomData.passedCards[myUid];
+            statusEl.innerText = hasPassed ? "等待其他玩家傳牌..." : "請選擇 3 張牌傳遞";
+            if (!hasPassed) btnPass.classList.remove('hidden');
+        }
+        // 【修復 9】：補齊傳牌結算中的過渡狀態 UI
+        else if (roomData.status === 'resolving_passing') {
+            statusEl.innerText = "傳牌結算中...";
+        }
+        else if (roomData.status === 'playing') {
+            const isMyTurn = (uKeys[roomData.turnIndex] === myUid);
+            statusEl.innerText = isMyTurn ? "輪到你了，請出牌！" : `等待 ${roomData.users[uKeys[roomData.turnIndex]].name} 出牌...`;
+            if (isMyTurn) btnPlay.classList.remove('hidden');
+        }
+
+        const center = document.getElementById('tableCenter');
+        center.innerHTML = "";
+        if (roomData.trickCards) {
+            roomData.trickCards.forEach((tc, idx) => {
+                const cDiv = document.createElement('div');
+                cDiv.className = `card c-${tc.card.color}`;
+                cDiv.innerHTML = getCardHtml(tc.card);
+                cDiv.style.transform = `rotate(${(idx - 2)*10}deg) translateY(${Math.abs(idx-2)*5}px)`;
+                center.appendChild(cDiv);
+            });
+        }
+        renderMyHand();
+    }
+
+    function renderMyHand() {
+        const handArea = document.getElementById('myHandArea');
+        handArea.innerHTML = "";
+        let myCards = roomData.hands ? (roomData.hands[myUid] || []) : [];
+        
+        myCards.sort((a, b) => {
+            if (a.color !== b.color) return colors.indexOf(a.color) - colors.indexOf(b.color);
+            return a.value - b.value;
+        });
+
+        const isPlaying = (roomData.status === 'playing' && roomData.playerOrder[roomData.turnIndex] === myUid);
+        const isPassing = (roomData.status === 'passing' && !(roomData.passedCards && roomData.passedCards[myUid]));
+        const isFirstTrick = (roomData.trickCount === 0);
+
+        const validCards = getValidCards(myCards, isFirstTrick);
+        const validCardIds = validCards.map(c => c.id);
+
+        myCards.forEach(c => {
+            const cDiv = document.createElement('div');
+            cDiv.className = `card c-${c.color}`;
+            cDiv.innerHTML = getCardHtml(c);
+            
+            if (selectedCards.includes(c.id)) cDiv.classList.add('selected');
+
+            // 判斷是否為已選擇要傳出去的牌（UI淡化）
+            const hasPassed = roomData.passedCards && roomData.passedCards[myUid] && roomData.passedCards[myUid].some(pc => pc.id === c.id);
+            if (hasPassed) {
+                cDiv.classList.add('disabled');
+                cDiv.style.transform = 'translateY(-20px)';
+                cDiv.style.opacity = '0.5';
+            }
+
+            let disabled = false;
+            if (isPlaying && !validCardIds.includes(c.id)) disabled = true;
+            if (hasPassed) disabled = true; 
+
+            if (disabled && isPlaying) cDiv.classList.add('disabled');
+
+            cDiv.onclick = () => {
+                if (disabled) return;
+                if (isPassing) {
+                    if (selectedCards.includes(c.id)) selectedCards = selectedCards.filter(id => id !== c.id);
+                    else if (selectedCards.length < 3) selectedCards.push(c.id);
+                    renderMyHand();
+                } else if (isPlaying) {
+                    selectedCards = [c.id]; 
+                    renderMyHand();
+                }
+            };
+            handArea.appendChild(cDiv);
+        });
+    }
+
+    function showMsg(text) {
+        const m = document.getElementById('game-msg');
+        m.innerText = text; m.style.opacity = 1;
+        setTimeout(() => m.style.opacity = 0, 2000);
+    }
+
+    // 【修復 7】：不在本地刪除手牌，只登記傳出卡，所有人的傳牌原子化由 resolvePassing 統一結算
+    window.submitPassCards = async () => {
+        if (selectedCards.length !== 3) return alert("請選擇 3 張牌");
+        const myCards = roomData.hands[myUid];
+        const passThese = myCards.filter(c => selectedCards.includes(c.id));
+        
+        await update(ref(db, `hys_rooms/${roomId}`), {
+            [`passedCards/${myUid}`]: passThese
+        });
+        selectedCards = [];
+    };
+
+    async function resolvePassing(allPassed) {
+        await update(ref(db, `hys_rooms/${roomId}`), { status: 'resolving_passing' }); 
+
+        let newHands = {};
+        const order = roomData.playerOrder;
+        const pCount = order.length;
+        const shift = roomData.roundNum % pCount;
+
+        // 1. 統一將所有人的手牌移出要傳送的卡牌
+        order.forEach(uid => {
+            newHands[uid] = roomData.hands[uid].filter(c => !allPassed[uid].some(pc => pc.id === c.id));
+        });
+
+        // 2. 統一將傳送的卡牌發送給對應順序的玩家
+        order.forEach((uid, idx) => {
+            const targetIdx = (idx + shift) % pCount;
+            const targetUid = order[targetIdx];
+            newHands[targetUid] = [...newHands[targetUid], ...allPassed[uid]];
+        });
+        
+        let startIdx = 0;
+        order.forEach((uid, idx) => {
+            if (newHands[uid].some(c => c.id === 'red-0')) startIdx = idx;
+        });
+
+        await update(ref(db, `hys_rooms/${roomId}`), {
+            status: 'playing', hands: newHands, passedCards: null, turnIndex: startIdx
+        });
+    }
+
+    window.playSelectedCard = async () => {
+        if (selectedCards.length !== 1) return alert("請選擇 1 張牌");
+        let myCards = roomData.hands[myUid];
+        const cardToPlay = myCards.find(c => c.id === selectedCards[0]);
+        myCards = myCards.filter(c => c.id !== selectedCards[0]);
+        
+        let updates = { [`hands/${myUid}`]: myCards };
+        let currentTrick = roomData.trickCards || [];
+        currentTrick.push({ uid: myUid, card: cardToPlay });
+        updates['trickCards'] = currentTrick;
+        
+        if (currentTrick.length === 1) updates['leadColor'] = cardToPlay.color;
+        
+        if (!roomData.yellowUnlocked && cardToPlay.color === 'yellow') {
+            updates['yellowUnlocked'] = true;
+            showMsg("黃色解禁！");
+        }
+
+        const pCount = roomData.playerOrder.length;
+        if (currentTrick.length < pCount) {
+            updates['turnIndex'] = (roomData.turnIndex + 1) % pCount;
+            await update(ref(db, `hys_rooms/${roomId}`), updates);
+            selectedCards = [];
+        } else {
+            updates['turnIndex'] = -1; // 暫停所有操作
+            updates['trickCount'] = (roomData.trickCount || 0) + 1; // 遞增已出牌回合數
+            await update(ref(db, `hys_rooms/${roomId}`), updates);
+            selectedCards = [];
+            setTimeout(resolveTrick, 2000); 
+        }
+    };
+
+    async function resolveTrick() {
+        const snap = await get(ref(db, `hys_rooms/${roomId}`));
+        const data = snap.val();
+        
+        // 防呆：如果已經被其他人結算過，就提早 return
+        if (!data || data.status !== 'playing' || !data.trickCards || data.trickCards.length !== data.playerOrder.length) return;
+
+        const leadColor = data.leadColor;
+        // 【修復 3】：將首出牌的基點定在該圈第一張正確引色牌
+        let winnerInfo = data.trickCards.find(tc => tc.card.color === leadColor) || data.trickCards[0];
+
+        data.trickCards.forEach(tc => {
+            if (tc.card.color === leadColor && tc.card.value > winnerInfo.card.value) {
+                winnerInfo = tc;
+            }
+        });
+
+        let trickPoints = 0;
+        let capturedCards = data.captured || {};
+        if (!capturedCards[winnerInfo.uid]) capturedCards[winnerInfo.uid] = [];
+        
+        data.trickCards.forEach(tc => {
+            if (tc.card.id === 'green-7' || tc.card.color === 'yellow') capturedCards[winnerInfo.uid].push(tc.card);
+        });
+
+        let nextIdx = data.playerOrder.indexOf(winnerInfo.uid);
+        let updates = { trickCards: [], leadColor: null, turnIndex: nextIdx, captured: capturedCards };
+        
+        // 【修復 4】：檢查「所有人」的手牌是否皆為空，確保正確進入計分階段
+        const anyHandHasCards = Object.values(data.hands).some(hand => hand && hand.length > 0);
+
+        if (!anyHandHasCards) {
+            updates['status'] = 'scoring';
+            await update(ref(db, `hys_rooms/${roomId}`), updates);
+            resolveRound(data, capturedCards);
+        } else {
+            await update(ref(db, `hys_rooms/${roomId}`), updates);
+        }
+    }
+
+    async function resolveRound(data, captured) {
+        let newScores = {};
+        let isMoonShot = false;
+        let moonShooter = null;
+        let roundPts = {};
+
+        // 【修復 2】：射月精確判定（綠色 7 加上所有 10 張黃色牌）
+        Object.keys(data.users).forEach(uid => {
+            const caps = captured[uid] || [];
+            let pts = 0;
+            let hasGreen7 = false;
+            let yellowCount = 0;
+            
+            caps.forEach(c => { 
+                if (c.id === 'green-7') { pts += 10; hasGreen7 = true; } 
+                if (c.color === 'yellow') { pts += 1; yellowCount++; } 
+            });
+            
+            roundPts[uid] = pts;
+            if (hasGreen7 && yellowCount === 10) { isMoonShot = true; moonShooter = uid; }
+        });
+
+        // 【修復 8】：隔離射月分數算法，防止重複疊加
+        if (isMoonShot) {
+            Object.keys(data.users).forEach(uid => {
+                newScores[uid] = data.users[uid].score + (uid === moonShooter ? 0 : 20);
+            });
+            alert(`${data.users[moonShooter].name} 射月成功！其他人加 20 分！`);
+        } else {
+            Object.keys(data.users).forEach(uid => {
+                newScores[uid] = data.users[uid].score + roundPts[uid];
+            });
+        }
+
+        let gameEnd = false;
+        Object.keys(newScores).forEach(uid => { if(newScores[uid] >= 100) gameEnd = true; });
+
+        if (gameEnd) {
+            alert("有人達 100 分，遊戲結束！"); 
+            location.reload();
+        } else {
+            const updates = {};
+            Object.keys(newScores).forEach(uid => { updates[`users/${uid}/score`] = newScores[uid]; });
+            updates['roundNum'] = (data.roundNum || 1) + 1;
+            updates['captured'] = null;
+            await update(ref(db, `hys_rooms/${roomId}`), updates);
+            
+            if (data.host === myUid) setTimeout(window.startGame, 2000);
+        }
+    }
+</script>
+</body>
+</html>
